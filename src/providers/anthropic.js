@@ -29,7 +29,7 @@ export class AnthropicProvider {
    * @returns {Promise<{content:string, usage:{input,output,cached,cost}, model:string}>}
    */
   async chat(messages, options = {}) {
-    const client = this._getClient();
+    const client = await this._getClient();
     const model = options.model || this.defaultModel;
     const maxTokens = options.maxTokens || options.max_tokens || 1024;
 
@@ -111,31 +111,25 @@ export class AnthropicProvider {
 
   // ── Internal ──────────────────────────────────────────────────────────────
 
-  _getClient() {
+  async _getClient() {
     if (this._client) return this._client;
 
     let Anthropic;
     try {
-      // Dynamic import — peer dependency
-      const mod = await_sync_require('@anthropic-ai/sdk');
+      // import() loads both ESM and CJS builds; require() does not exist in this ESM package.
+      const mod = await import('@anthropic-ai/sdk');
       Anthropic = mod.default || mod.Anthropic || mod;
     } catch (err) {
-      throw new Error(
-        'Install @anthropic-ai/sdk to use the Anthropic provider:\n  npm install @anthropic-ai/sdk'
-      );
+      // Only a missing SDK gets the install hint; a broken install surfaces its real error.
+      if (err?.code === 'ERR_MODULE_NOT_FOUND' && err.message.includes("'@anthropic-ai/sdk'")) {
+        throw new Error(
+          'Install @anthropic-ai/sdk to use the Anthropic provider:\n  npm install @anthropic-ai/sdk'
+        );
+      }
+      throw err;
     }
 
     this._client = new Anthropic({ apiKey: this.apiKey });
     return this._client;
-  }
-}
-
-// Synchronous require wrapper for ESM compatibility check
-function await_sync_require(pkg) {
-  try {
-    return require(pkg);
-  } catch {
-    // ESM environment — try dynamic import (will throw if not installed)
-    throw new Error(`Cannot import ${pkg}`);
   }
 }

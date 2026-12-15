@@ -29,7 +29,7 @@ export class OpenAIProvider {
    * @returns {Promise<{content:string, usage:{input,output,cached,cost}, model:string}>}
    */
   async chat(messages, options = {}) {
-    const client = this._getClient();
+    const client = await this._getClient();
     const model = options.model || this.defaultModel;
     const maxTokens = options.maxTokens || options.max_tokens || 1024;
 
@@ -97,28 +97,25 @@ export class OpenAIProvider {
 
   // ── Internal ──────────────────────────────────────────────────────────────
 
-  _getClient() {
+  async _getClient() {
     if (this._client) return this._client;
 
     let OpenAI;
     try {
-      const mod = sync_require('openai');
+      // import() loads both ESM and CJS builds; require() does not exist in this ESM package.
+      const mod = await import('openai');
       OpenAI = mod.default || mod.OpenAI || mod;
     } catch (err) {
-      throw new Error(
-        'Install openai to use the OpenAI provider:\n  npm install openai'
-      );
+      // Only a missing SDK gets the install hint; a broken install surfaces its real error.
+      if (err?.code === 'ERR_MODULE_NOT_FOUND' && err.message.includes("'openai'")) {
+        throw new Error(
+          'Install openai to use the OpenAI provider:\n  npm install openai'
+        );
+      }
+      throw err;
     }
 
     this._client = new OpenAI({ apiKey: this.apiKey });
     return this._client;
-  }
-}
-
-function sync_require(pkg) {
-  try {
-    return require(pkg);
-  } catch {
-    throw new Error(`Cannot import ${pkg}`);
   }
 }
